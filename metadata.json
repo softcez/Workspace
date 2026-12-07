@@ -1,0 +1,6 @@
+{
+  "name": "Petal & Plan",
+  "description": "Personal morning brief, daily planner, focus timer, and cross-device workspace dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

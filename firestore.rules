@@ -1,0 +1,1341 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function hasVerifiedEmail() {
+      return isVerifiedUser() && request.auth.token.email is string;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isPrimaryManager() {
+      return hasVerifiedEmail() && authEmailLower() == 'keziayunda3@gmail.com';
+    }
+
+    function isManager() {
+      return isPrimaryManager() || (isVerifiedUser() && exists(/databases/$(database)/documents/managers/$(request.auth.uid)));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isOptionalDateKey(d) {
+      return d is string && (d.size() == 0 || isValidDateKey(d));
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStorageKey(key) {
+      return key is string && key.size() >= 5 && key.size() <= 200 && key.matches('^[a-zA-Z0-9_\\-]+\\.pdf$');
+    }
+
+    function isBoundedStrList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isBoundedIntList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is int);
+    }
+
+    function isBoundedMapList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isOwnedProject(projectId) {
+      return isValidId(projectId)
+        && exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerUid == request.auth.uid;
+    }
+
+    function projectAssignedMatches(data) {
+      return get(/databases/$(database)/documents/projects/$(data.projectId)).data.assignedEmails == data.assignedEmails;
+    }
+
+    function isProjectClientMember(projectId) {
+      return hasVerifiedEmail()
+        && isValidId(projectId)
+        && exists(/databases/$(database)/documents/projects/$(projectId))
+        && authEmailLower() in get(/databases/$(database)/documents/projects/$(projectId)).data.assignedEmails;
+    }
+
+    function isOwnedClientWorkspace(clientId) {
+      return isValidId(clientId)
+        && exists(/databases/$(database)/documents/clientWorkspaces/$(clientId))
+        && get(/databases/$(database)/documents/clientWorkspaces/$(clientId)).data.ownerUid == request.auth.uid;
+    }
+
+    function workspaceAssignedMatches(data) {
+      return get(/databases/$(database)/documents/clientWorkspaces/$(data.clientId)).data.assignedEmails == data.assignedEmails;
+    }
+
+    function isWorkspaceClientMember(clientId) {
+      return hasVerifiedEmail()
+        && isValidId(clientId)
+        && exists(/databases/$(database)/documents/clientWorkspaces/$(clientId))
+        && authEmailLower() in get(/databases/$(database)/documents/clientWorkspaces/$(clientId)).data.assignedEmails;
+    }
+
+    // Personal Planner Entity Validators
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'name', 'city', 'country', 'timezone',
+          'wakeTime', 'bedTime', 'preferredRefreshTime',
+          'theme', 'tasksSource', 'googleTasksListId',
+          'contentCalendarSheetUrl', 'contentCalendarRange',
+          'monthlyGoalsSourceType', 'monthlyGoalsSourceUrl', 'monthlyGoalsSheetRange',
+          'hiddenSections', 'xpPerTask', 'blossomsPerTask',
+          'xpPerRoutine', 'blossomsPerRoutine', 'showGardenBackdrop',
+          'focusMinutes', 'breakMinutes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'name', 'city', 'country', 'timezone',
+          'wakeTime', 'bedTime', 'preferredRefreshTime',
+          'theme', 'tasksSource', 'googleTasksListId',
+          'contentCalendarSheetUrl', 'contentCalendarRange',
+          'monthlyGoalsSourceType', 'monthlyGoalsSourceUrl', 'monthlyGoalsSheetRange',
+          'hiddenSections', 'xpPerTask', 'blossomsPerTask',
+          'xpPerRoutine', 'blossomsPerRoutine', 'showGardenBackdrop',
+          'focusMinutes', 'breakMinutes', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isStr(data.name, 1, 80)
+        && isStr(data.city, 0, 100)
+        && isStr(data.country, 0, 100)
+        && isStr(data.timezone, 1, 80)
+        && isStr(data.wakeTime, 4, 10)
+        && isStr(data.bedTime, 4, 10)
+        && isStr(data.preferredRefreshTime, 4, 10)
+        && data.theme in ['light', 'dark', 'system']
+        && data.tasksSource in ['planner', 'google_tasks']
+        && isStr(data.googleTasksListId, 0, 160)
+        && isStr(data.contentCalendarSheetUrl, 0, 400)
+        && isStr(data.contentCalendarRange, 0, 60)
+        && data.monthlyGoalsSourceType in ['none', 'google_doc', 'google_sheet']
+        && isStr(data.monthlyGoalsSourceUrl, 0, 400)
+        && isStr(data.monthlyGoalsSheetRange, 0, 60)
+        && isBoundedStrList(data.hiddenSections, 12)
+        && data.xpPerTask is int && data.xpPerTask >= 0 && data.xpPerTask <= 500
+        && data.blossomsPerTask is int && data.blossomsPerTask >= 0 && data.blossomsPerTask <= 100
+        && data.xpPerRoutine is int && data.xpPerRoutine >= 0 && data.xpPerRoutine <= 500
+        && data.blossomsPerRoutine is int && data.blossomsPerRoutine >= 0 && data.blossomsPerRoutine <= 100
+        && data.showGardenBackdrop is bool
+        && data.focusMinutes is int && data.focusMinutes >= 1 && data.focusMinutes <= 180
+        && data.breakMinutes is int && data.breakMinutes >= 1 && data.breakMinutes <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlannerTask(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'title', 'priority', 'estimatedMinutes', 'dueDate',
+          'isTop3', 'top3Order', 'top3Date', 'recurrence', 'customDays',
+          'completed', 'completedDate', 'externalSource', 'externalTaskId',
+          'externalListId', 'externalSynced', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'title', 'priority', 'estimatedMinutes', 'dueDate',
+          'isTop3', 'top3Order', 'top3Date', 'recurrence', 'customDays',
+          'completed', 'completedDate', 'externalSource', 'externalTaskId',
+          'externalListId', 'externalSynced', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isStr(data.title, 1, 240)
+        && data.priority in ['high', 'medium', 'low', 'none']
+        && data.estimatedMinutes is int && data.estimatedMinutes >= 0 && data.estimatedMinutes <= 1440
+        && isStr(data.dueDate, 0, 16)
+        && data.isTop3 is bool
+        && data.top3Order is int && data.top3Order >= 0 && data.top3Order <= 3
+        && isStr(data.top3Date, 0, 16)
+        && data.recurrence in ['once', 'daily', 'weekdays', 'custom']
+        && isBoundedIntList(data.customDays, 7)
+        && data.completed is bool
+        && isStr(data.completedDate, 0, 16)
+        && data.externalSource in ['planner', 'google_tasks']
+        && isStr(data.externalTaskId, 0, 160)
+        && isStr(data.externalListId, 0, 160)
+        && data.externalSynced is bool
+        && isStr(data.notes, 0, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoutineItem(data, userId) {
+      return data.keys().hasAll(['uid', 'period', 'title', 'time', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'period', 'title', 'time', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.period in ['morning', 'workday', 'evening']
+        && isStr(data.title, 1, 200)
+        && isStr(data.time, 0, 16)
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyLog(data, userId, dateKey) {
+      return data.keys().hasAll([
+          'uid', 'dateKey', 'sleepHours', 'mood', 'energy',
+          'lowEnergyMode', 'medsStatus', 'completedRoutineIds',
+          'completedRecurringTaskIds', 'rewardedKeys', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'dateKey', 'sleepHours', 'mood', 'energy',
+          'lowEnergyMode', 'medsStatus', 'completedRoutineIds',
+          'completedRecurringTaskIds', 'rewardedKeys', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.dateKey == dateKey
+        && (data.sleepHours is int || data.sleepHours is float)
+        && data.sleepHours >= 0 && data.sleepHours <= 24
+        && data.mood in ['', 'rough', 'low', 'okay', 'good', 'great']
+        && data.energy is int && data.energy >= 0 && data.energy <= 100
+        && data.lowEnergyMode is bool
+        && data.medsStatus in ['', 'taken', 'not_yet', 'none_today']
+        && isBoundedStrList(data.completedRoutineIds, 100)
+        && isBoundedStrList(data.completedRecurringTaskIds, 100)
+        && isBoundedStrList(data.rewardedKeys, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMorningBrief(data, userId, dateKey) {
+      return data.keys().hasAll([
+          'uid', 'dateKey', 'weather', 'contentItems', 'contentStatus', 'contentSummary',
+          'emails', 'coldOutreachSummary', 'emailStatus', 'events', 'calendarStatus',
+          'suggestedPriorities', 'dailyNote', 'monthlyGoals', 'monthlyGoalsTitle',
+          'monthlyGoalsStatus', 'lastRefreshed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'dateKey', 'weather', 'contentItems', 'contentStatus', 'contentSummary',
+          'emails', 'coldOutreachSummary', 'emailStatus', 'events', 'calendarStatus',
+          'suggestedPriorities', 'dailyNote', 'monthlyGoals', 'monthlyGoalsTitle',
+          'monthlyGoalsStatus', 'lastRefreshed', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.dateKey == dateKey
+        && data.weather is map
+        && isBoundedMapList(data.contentItems, 25)
+        && data.contentStatus in ['connected', 'not_connected', 'error']
+        && isStr(data.contentSummary, 0, 500)
+        && isBoundedMapList(data.emails, 25)
+        && isStr(data.coldOutreachSummary, 0, 600)
+        && data.emailStatus in ['connected', 'not_connected', 'error']
+        && isBoundedMapList(data.events, 40)
+        && data.calendarStatus in ['connected', 'not_connected', 'error']
+        && isBoundedMapList(data.suggestedPriorities, 6)
+        && isStr(data.dailyNote, 0, 500)
+        && isBoundedStrList(data.monthlyGoals, 30)
+        && isStr(data.monthlyGoalsTitle, 0, 120)
+        && data.monthlyGoalsStatus in ['connected', 'not_connected', 'error']
+        && data.lastRefreshed is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReminderItem(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'title', 'dateKey', 'recurrence', 'completed', 'completedDates', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'title', 'dateKey', 'recurrence', 'completed', 'completedDates', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isStr(data.title, 1, 200)
+        && isValidDateKey(data.dateKey)
+        && data.recurrence in ['once', 'daily', 'weekly', 'monthly']
+        && data.completed is bool
+        && isBoundedStrList(data.completedDates, 100)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBrainDumpNote(data, userId) {
+      return data.keys().hasAll(['uid', 'content', 'convertedTaskId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'content', 'convertedTaskId', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isStr(data.content, 1, 2000)
+        && isStr(data.convertedTaskId, 0, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFocusTimer(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'taskId', 'taskTitle', 'mode', 'status',
+          'durationSeconds', 'targetEndAtMs', 'pausedRemainingSeconds', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'taskId', 'taskTitle', 'mode', 'status',
+          'durationSeconds', 'targetEndAtMs', 'pausedRemainingSeconds', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isStr(data.taskId, 0, 128)
+        && isStr(data.taskTitle, 0, 240)
+        && data.mode in ['focus', 'break']
+        && data.status in ['idle', 'running', 'paused', 'completed']
+        && data.durationSeconds is int && data.durationSeconds >= 60 && data.durationSeconds <= 10800
+        && data.targetEndAtMs is int && data.targetEndAtMs >= 0
+        && data.pausedRemainingSeconds is int && data.pausedRemainingSeconds >= 0 && data.pausedRemainingSeconds <= 10800
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGardenState(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'xp', 'blossoms', 'unlockedDecorations', 'activeDecorations', 'rewardedOnceTaskIds', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'xp', 'blossoms', 'unlockedDecorations', 'activeDecorations', 'rewardedOnceTaskIds', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.xp is int && data.xp >= 0 && data.xp <= 10000000
+        && data.blossoms is int && data.blossoms >= 0 && data.blossoms <= 1000000
+        && isBoundedStrList(data.unlockedDecorations, 50)
+        && isBoundedStrList(data.activeDecorations, 50)
+        && isBoundedStrList(data.rewardedOnceTaskIds, 500)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRewardHistoryEntry(data, userId) {
+      return data.keys().hasAll(['uid', 'type', 'label', 'xpDelta', 'blossomsDelta', 'dateKey', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'type', 'label', 'xpDelta', 'blossomsDelta', 'dateKey', 'createdAt'])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.type in ['earn', 'unlock']
+        && isStr(data.label, 1, 200)
+        && data.xpDelta is int && data.xpDelta >= -10000 && data.xpDelta <= 10000
+        && data.blossomsDelta is int && data.blossomsDelta >= -10000 && data.blossomsDelta <= 10000
+        && isValidDateKey(data.dateKey)
+        && data.createdAt is timestamp;
+    }
+
+    // Client Workspace & Manager Entity Validators
+    function isValidManagerMember(data, managerId) {
+      return data.keys().hasAll(['uid', 'email', 'addedByUid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'addedByUid', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == managerId
+        && isStr(data.email, 3, 200)
+        && data.addedByUid == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidClientRecord(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'name', 'company', 'contactName', 'contactEmail', 'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'name', 'company', 'contactName', 'contactEmail', 'notes', 'status',
+          'assignedEmails', 'onboardingIntro', 'onboardingActive', 'contentHubUrl', 'billingEnabled', 'paymentLink',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && isStr(data.name, 1, 120)
+        && isStr(data.company, 0, 120)
+        && isStr(data.contactName, 0, 120)
+        && isStr(data.contactEmail, 0, 200)
+        && isStr(data.notes, 0, 2000)
+        && data.status in ['active', 'archived']
+        && (!('assignedEmails' in data) || isBoundedStrList(data.assignedEmails, 20))
+        && (!('onboardingIntro' in data) || isStr(data.onboardingIntro, 0, 600))
+        && (!('onboardingActive' in data) || data.onboardingActive is bool)
+        && (!('contentHubUrl' in data) || isStr(data.contentHubUrl, 0, 500))
+        && (!('billingEnabled' in data) || data.billingEnabled is bool)
+        && (!('paymentLink' in data) || isStr(data.paymentLink, 0, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClientWorkspace(data, clientId) {
+      return data.keys().hasAll([
+          'ownerUid', 'clientId', 'name', 'assignedEmails', 'onboardingIntro',
+          'onboardingActive', 'contentHubUrl', 'billingEnabled', 'paymentLink',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'clientId', 'name', 'assignedEmails', 'onboardingIntro',
+          'onboardingActive', 'contentHubUrl', 'billingEnabled', 'paymentLink',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && isValidId(data.clientId)
+        && data.clientId == clientId
+        && isStr(data.name, 1, 120)
+        && isBoundedStrList(data.assignedEmails, 20)
+        && isStr(data.onboardingIntro, 0, 600)
+        && data.onboardingActive is bool
+        && isStr(data.contentHubUrl, 0, 500)
+        && data.billingEnabled is bool
+        && isStr(data.paymentLink, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOnboardingDoc(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'clientId', 'assignedEmails', 'clientViewerEmails',
+          'title', 'docType', 'sortOrder', 'published', 'storageKey',
+          'fileName', 'fileSize', 'fileVersion', 'publishedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'clientId', 'assignedEmails', 'clientViewerEmails',
+          'title', 'docType', 'sortOrder', 'published', 'storageKey',
+          'fileName', 'fileSize', 'fileVersion', 'publishedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && isValidId(data.clientId)
+        && isBoundedStrList(data.assignedEmails, 20)
+        && isBoundedStrList(data.clientViewerEmails, 20)
+        && data.published is bool
+        && (
+          (!data.published && data.clientViewerEmails.size() == 0)
+          || (data.published && data.clientViewerEmails == data.assignedEmails)
+        )
+        && isStr(data.title, 1, 180)
+        && data.docType in ['Welcome Packet', 'Service Agreement', 'Project Scope', 'Other']
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 500
+        && isValidStorageKey(data.storageKey)
+        && isStr(data.fileName, 1, 200)
+        && data.fileSize is int && data.fileSize >= 1 && data.fileSize <= 30000000
+        && data.fileVersion is int && data.fileVersion >= 1 && data.fileVersion <= 100
+        && isStr(data.publishedAt, 0, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClientInvoice(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'clientId', 'clientName', 'assignedEmails', 'clientViewerEmails',
+          'visibleToClient', 'invoiceNumber', 'title', 'amount', 'currency',
+          'dueDate', 'status', 'paymentLink', 'storageKey', 'fileName', 'paidAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'clientId', 'clientName', 'assignedEmails', 'clientViewerEmails',
+          'visibleToClient', 'invoiceNumber', 'title', 'amount', 'currency',
+          'dueDate', 'status', 'paymentLink', 'storageKey', 'fileName', 'paidAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && isValidId(data.clientId)
+        && isStr(data.clientName, 1, 120)
+        && isBoundedStrList(data.assignedEmails, 20)
+        && isBoundedStrList(data.clientViewerEmails, 20)
+        && data.visibleToClient is bool
+        && (
+          (!data.visibleToClient && data.clientViewerEmails.size() == 0)
+          || (data.visibleToClient && data.clientViewerEmails == data.assignedEmails)
+        )
+        && isStr(data.invoiceNumber, 1, 60)
+        && isStr(data.title, 0, 160)
+        && (data.amount is int || data.amount is float) && data.amount >= 0 && data.amount <= 100000000
+        && isStr(data.currency, 1, 12)
+        && isValidDateKey(data.dueDate)
+        && data.status in ['due', 'paid', 'overdue']
+        && isStr(data.paymentLink, 0, 500)
+        && (data.storageKey == '' || isValidStorageKey(data.storageKey))
+        && isStr(data.fileName, 0, 200)
+        && isStr(data.paidAt, 0, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClientProject(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'clientId', 'clientName', 'assignedEmails', 'name',
+          'description', 'status', 'deadline', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'clientId', 'clientName', 'assignedEmails', 'name',
+          'description', 'status', 'deadline', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && isValidId(data.clientId)
+        && isStr(data.clientName, 1, 120)
+        && isBoundedStrList(data.assignedEmails, 20)
+        && isStr(data.name, 1, 160)
+        && isStr(data.description, 0, 2000)
+        && data.status in ['planning', 'active', 'on_hold', 'completed', 'archived']
+        && isOptionalDateKey(data.deadline)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectTask(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'projectId', 'projectName', 'clientId', 'assignedEmails',
+          'clientViewerEmails', 'visibleToClient', 'title', 'status', 'priority',
+          'assignee', 'dueDate', 'estimatedMinutes', 'showInPlanner', 'isTop3',
+          'top3Order', 'top3Date', 'completed', 'completedDate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'projectId', 'projectName', 'clientId', 'assignedEmails',
+          'clientViewerEmails', 'visibleToClient', 'title', 'status', 'priority',
+          'assignee', 'dueDate', 'estimatedMinutes', 'assignedToClient', 'showInPlanner', 'isTop3',
+          'top3Order', 'top3Date', 'completed', 'completedDate', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && isValidId(data.projectId)
+        && isStr(data.projectName, 1, 160)
+        && isValidId(data.clientId)
+        && isBoundedStrList(data.assignedEmails, 20)
+        && isBoundedStrList(data.clientViewerEmails, 20)
+        && data.visibleToClient is bool
+        && (
+          (!data.visibleToClient && data.clientViewerEmails.size() == 0)
+          || (data.visibleToClient && data.clientViewerEmails == data.assignedEmails)
+        )
+        && isStr(data.title, 1, 240)
+        && data.status in ['todo', 'in_progress', 'blocked', 'done']
+        && data.priority in ['high', 'medium', 'low', 'none']
+        && isStr(data.assignee, 0, 120)
+        && isOptionalDateKey(data.dueDate)
+        && data.estimatedMinutes is int && data.estimatedMinutes >= 0 && data.estimatedMinutes <= 1440
+        && (!('assignedToClient' in data) || data.assignedToClient is bool)
+        && data.showInPlanner is bool
+        && data.isTop3 is bool
+        && data.top3Order is int && data.top3Order >= 0 && data.top3Order <= 3
+        && isOptionalDateKey(data.top3Date)
+        && data.completed is bool
+        && isOptionalDateKey(data.completedDate)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectDeliverable(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'projectId', 'projectName', 'clientId', 'assignedEmails',
+          'clientViewerEmails', 'visibleToClient', 'title', 'description', 'url',
+          'fileLabel', 'currentVersion', 'status', 'versions', 'approvals',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'projectId', 'projectName', 'clientId', 'assignedEmails',
+          'clientViewerEmails', 'visibleToClient', 'title', 'description', 'url',
+          'fileLabel', 'currentVersion', 'status', 'versions', 'approvals',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && isValidId(data.projectId)
+        && isStr(data.projectName, 1, 160)
+        && isValidId(data.clientId)
+        && isBoundedStrList(data.assignedEmails, 20)
+        && isBoundedStrList(data.clientViewerEmails, 20)
+        && data.visibleToClient is bool
+        && (
+          ((data.status == 'draft' || !data.visibleToClient) && data.clientViewerEmails.size() == 0)
+          || (data.status != 'draft' && data.visibleToClient && data.clientViewerEmails == data.assignedEmails)
+        )
+        && isStr(data.title, 1, 200)
+        && isStr(data.description, 0, 1000)
+        && isStr(data.url, 0, 600)
+        && isStr(data.fileLabel, 0, 120)
+        && data.currentVersion is int && data.currentVersion >= 1 && data.currentVersion <= 100
+        && data.status in ['draft', 'ready_for_review', 'changes_requested', 'approved']
+        && isBoundedMapList(data.versions, 30)
+        && isBoundedMapList(data.approvals, 50)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectUpdate(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'projectId', 'projectName', 'clientId', 'assignedEmails',
+          'clientViewerEmails', 'visibleToClient', 'kind', 'title', 'body',
+          'dueDate', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'projectId', 'projectName', 'clientId', 'assignedEmails',
+          'clientViewerEmails', 'visibleToClient', 'kind', 'title', 'body',
+          'dueDate', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && isValidId(data.projectId)
+        && isStr(data.projectName, 1, 160)
+        && isValidId(data.clientId)
+        && isBoundedStrList(data.assignedEmails, 20)
+        && isBoundedStrList(data.clientViewerEmails, 20)
+        && data.visibleToClient is bool
+        && (
+          (!data.visibleToClient && data.clientViewerEmails.size() == 0)
+          || (data.visibleToClient && data.clientViewerEmails == data.assignedEmails)
+        )
+        && data.kind in ['update', 'milestone', 'internal_note']
+        && (data.kind != 'internal_note' || !data.visibleToClient)
+        && isStr(data.title, 1, 200)
+        && isStr(data.body, 0, 3000)
+        && isOptionalDateKey(data.dueDate)
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectMeeting(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'projectId', 'projectName', 'clientId', 'assignedEmails',
+          'clientViewerEmails', 'visibleToClient', 'title', 'dateKey', 'timeLabel',
+          'meetingLink', 'summaryNotes', 'externalEventId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'projectId', 'projectName', 'clientId', 'assignedEmails',
+          'clientViewerEmails', 'visibleToClient', 'title', 'dateKey', 'timeLabel',
+          'meetingLink', 'summaryNotes', 'agenda', 'recap', 'decisions', 'actionItems',
+          'externalEventId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && isValidId(data.projectId)
+        && isStr(data.projectName, 1, 160)
+        && isValidId(data.clientId)
+        && isBoundedStrList(data.assignedEmails, 20)
+        && isBoundedStrList(data.clientViewerEmails, 20)
+        && data.visibleToClient is bool
+        && (
+          (!data.visibleToClient && data.clientViewerEmails.size() == 0)
+          || (data.visibleToClient && data.clientViewerEmails == data.assignedEmails)
+        )
+        && isStr(data.title, 1, 200)
+        && isValidDateKey(data.dateKey)
+        && isStr(data.timeLabel, 0, 40)
+        && isStr(data.meetingLink, 0, 500)
+        && isStr(data.summaryNotes, 0, 2000)
+        && (!('agenda' in data) || isStr(data.agenda, 0, 2000))
+        && (!('recap' in data) || isStr(data.recap, 0, 3000))
+        && (!('decisions' in data) || isBoundedStrList(data.decisions, 30))
+        && (!('actionItems' in data) || isBoundedStrList(data.actionItems, 30))
+        && isStr(data.externalEventId, 0, 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectReport(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'projectId', 'projectName', 'clientId', 'assignedEmails',
+          'clientViewerEmails', 'visibleToClient', 'status', 'title', 'dateFrom', 'dateTo',
+          'completedWork', 'currentTasksAndBlockers', 'deliverableSummary',
+          'upcomingMilestones', 'nextSteps', 'aiSummary', 'publishedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'projectId', 'projectName', 'clientId', 'assignedEmails',
+          'clientViewerEmails', 'visibleToClient', 'status', 'title', 'dateFrom', 'dateTo',
+          'completedWork', 'currentTasksAndBlockers', 'deliverableSummary',
+          'upcomingMilestones', 'nextSteps', 'aiSummary', 'publishedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && isValidId(data.projectId)
+        && isStr(data.projectName, 1, 160)
+        && isValidId(data.clientId)
+        && isBoundedStrList(data.assignedEmails, 20)
+        && isBoundedStrList(data.clientViewerEmails, 20)
+        && data.visibleToClient is bool
+        && data.status in ['draft', 'published']
+        && (
+          ((data.status == 'draft' || !data.visibleToClient) && data.clientViewerEmails.size() == 0)
+          || (data.status == 'published' && data.visibleToClient && data.clientViewerEmails == data.assignedEmails)
+        )
+        && isStr(data.title, 1, 200)
+        && isValidDateKey(data.dateFrom)
+        && isValidDateKey(data.dateTo)
+        && isBoundedStrList(data.completedWork, 60)
+        && isBoundedStrList(data.currentTasksAndBlockers, 60)
+        && isBoundedStrList(data.deliverableSummary, 40)
+        && isBoundedStrList(data.upcomingMilestones, 40)
+        && isStr(data.nextSteps, 0, 3000)
+        && isStr(data.aiSummary, 0, 3000)
+        && isStr(data.publishedAt, 0, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Personal Owner & Client Private Workspace Rules (/users/{userId})
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'city', 'country', 'timezone', 'wakeTime', 'bedTime',
+          'preferredRefreshTime', 'theme', 'tasksSource', 'googleTasksListId',
+          'contentCalendarSheetUrl', 'contentCalendarRange',
+          'monthlyGoalsSourceType', 'monthlyGoalsSourceUrl', 'monthlyGoalsSheetRange',
+          'hiddenSections', 'xpPerTask', 'blossomsPerTask',
+          'xpPerRoutine', 'blossomsPerRoutine', 'showGardenBackdrop',
+          'focusMinutes', 'breakMinutes', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId);
+
+      match /tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(taskId)
+          && parentUserExists(userId)
+          && isValidPlannerTask(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(taskId)
+          && isValidPlannerTask(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'completed', 'completedDate', 'externalSynced', 'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'priority', 'estimatedMinutes', 'dueDate',
+              'isTop3', 'top3Order', 'top3Date', 'recurrence', 'customDays',
+              'notes', 'externalSynced', 'externalTaskId', 'externalListId', 'updatedAt'
+            ])
+          );
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+
+      match /routines/{routineId} {
+        allow get: if isOwner(userId) && isValidId(routineId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(routineId)
+          && parentUserExists(userId)
+          && isValidRoutineItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(routineId)
+          && isValidRoutineItem(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'period', 'title', 'time', 'sortOrder', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(routineId);
+      }
+
+      match /dailyLogs/{dateKey} {
+        allow get: if isOwner(userId) && isValidDateKey(dateKey);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId) && isValidDateKey(dateKey)
+          && parentUserExists(userId)
+          && isValidDailyLog(incoming(), userId, dateKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidDateKey(dateKey)
+          && isValidDailyLog(incoming(), userId, dateKey)
+          && incoming().uid == existing().uid
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'sleepHours', 'mood', 'energy', 'lowEnergyMode', 'medsStatus', 'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'completedRoutineIds', 'completedRecurringTaskIds', 'rewardedKeys', 'updatedAt'
+            ])
+          );
+        allow delete: if isOwner(userId) && isValidDateKey(dateKey);
+      }
+
+      match /briefs/{dateKey} {
+        allow get: if isOwner(userId) && isValidDateKey(dateKey);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId) && isValidDateKey(dateKey)
+          && parentUserExists(userId)
+          && isValidMorningBrief(incoming(), userId, dateKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidDateKey(dateKey)
+          && isValidMorningBrief(incoming(), userId, dateKey)
+          && incoming().uid == existing().uid
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'weather', 'contentItems', 'contentStatus', 'contentSummary',
+            'emails', 'coldOutreachSummary', 'emailStatus', 'events', 'calendarStatus',
+            'suggestedPriorities', 'dailyNote', 'monthlyGoals', 'monthlyGoalsTitle',
+            'monthlyGoalsStatus', 'lastRefreshed', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidDateKey(dateKey);
+      }
+
+      match /reminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(reminderId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(reminderId)
+          && parentUserExists(userId)
+          && isValidReminderItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(reminderId)
+          && isValidReminderItem(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'completedDates', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dateKey', 'recurrence', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(reminderId);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(noteId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(noteId)
+          && parentUserExists(userId)
+          && isValidBrainDumpNote(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(noteId)
+          && isValidBrainDumpNote(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'convertedTaskId', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(noteId);
+      }
+
+      match /focus/{docId} {
+        allow get: if isOwner(userId) && docId == 'timer';
+        allow list: if false;
+        allow create: if isOwner(userId) && docId == 'timer'
+          && parentUserExists(userId)
+          && isValidFocusTimer(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && docId == 'timer'
+          && isValidFocusTimer(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'taskId', 'taskTitle', 'mode', 'status', 'durationSeconds',
+            'targetEndAtMs', 'pausedRemainingSeconds', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && docId == 'timer';
+      }
+
+      match /garden/{docId} {
+        allow get: if isOwner(userId) && docId == 'state';
+        allow list: if false;
+        allow create: if isOwner(userId) && docId == 'state'
+          && parentUserExists(userId)
+          && isValidGardenState(incoming(), userId)
+          && incoming().xp <= 500
+          && incoming().blossoms <= 100
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && docId == 'state'
+          && isValidGardenState(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && (
+            (
+              incoming().xp >= existing().xp
+              && incoming().xp <= existing().xp + 500
+              && incoming().blossoms >= existing().blossoms
+              && incoming().blossoms <= existing().blossoms + 100
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'xp', 'blossoms', 'rewardedOnceTaskIds', 'updatedAt'
+              ])
+            )
+            || (
+              incoming().blossoms <= existing().blossoms
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'blossoms', 'unlockedDecorations', 'activeDecorations', 'updatedAt'
+              ])
+            )
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'activeDecorations', 'updatedAt'
+            ])
+          );
+        allow delete: if isOwner(userId) && docId == 'state';
+      }
+
+      match /rewardHistory/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(entryId)
+          && parentUserExists(userId)
+          && isValidRewardHistoryEntry(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+    }
+
+    // Authorized Managers Registry (Primary admin manages, users can check own doc)
+    match /managers/{managerId} {
+      allow get: if isValidId(managerId) && (isPrimaryManager() || (isVerifiedUser() && request.auth.uid == managerId));
+      allow list: if isPrimaryManager() && resource.data.addedByUid == request.auth.uid;
+      allow create: if isPrimaryManager() && isValidId(managerId)
+        && isValidManagerMember(incoming(), managerId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isPrimaryManager() && isValidId(managerId);
+    }
+
+    // Manager-Private Clients Directory (PII & Internal Notes strictly locked to owning manager)
+    match /clients/{clientId} {
+      allow get: if isManager() && isValidId(clientId) && existing().ownerUid == request.auth.uid;
+      allow list: if isManager() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isManager() && isValidId(clientId)
+        && isValidClientRecord(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isManager() && isValidId(clientId)
+        && isValidClientRecord(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'company', 'contactName', 'contactEmail', 'notes', 'status',
+          'assignedEmails', 'onboardingIntro', 'onboardingActive', 'contentHubUrl',
+          'billingEnabled', 'paymentLink', 'updatedAt'
+        ]);
+      allow delete: if isManager() && isValidId(clientId) && existing().ownerUid == request.auth.uid;
+    }
+
+    // Non-PII Client Workspace Settings (readable by assigned clients, editable by owning manager)
+    match /clientWorkspaces/{clientId} {
+      allow get: if hasVerifiedEmail() && isValidId(clientId) && (
+        (isManager() && existing().ownerUid == request.auth.uid)
+        || authEmailLower() in existing().assignedEmails
+      );
+      allow list: if hasVerifiedEmail() && (
+        (isManager() && resource.data.ownerUid == request.auth.uid)
+        || authEmailLower() in resource.data.assignedEmails
+      );
+      allow create: if isManager() && isValidId(clientId)
+        && isValidClientWorkspace(incoming(), clientId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isManager() && isValidId(clientId)
+        && isValidClientWorkspace(incoming(), clientId)
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().clientId == existing().clientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'assignedEmails', 'onboardingIntro', 'onboardingActive',
+          'contentHubUrl', 'billingEnabled', 'paymentLink', 'updatedAt'
+        ]);
+      allow delete: if isManager() && isValidId(clientId) && existing().ownerUid == request.auth.uid;
+    }
+
+    // Onboarding PDF Documents (Private until explicitly published)
+    match /onboardingDocs/{docId} {
+      allow get: if hasVerifiedEmail() && isValidId(docId) && (
+        (isManager() && existing().ownerUid == request.auth.uid)
+        || (
+          existing().published == true
+          && authEmailLower() in existing().clientViewerEmails
+          && isWorkspaceClientMember(existing().clientId)
+        )
+      );
+      allow list: if hasVerifiedEmail() && (
+        (isManager() && resource.data.ownerUid == request.auth.uid)
+        || authEmailLower() in resource.data.clientViewerEmails
+      );
+      allow create: if isManager() && isValidId(docId)
+        && isValidOnboardingDoc(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOwnedClientWorkspace(incoming().clientId)
+        && workspaceAssignedMatches(incoming());
+      allow update: if isManager() && isValidId(docId)
+        && isValidOnboardingDoc(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().clientId == existing().clientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isOwnedClientWorkspace(incoming().clientId)
+        && workspaceAssignedMatches(incoming())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'docType', 'sortOrder', 'published', 'clientViewerEmails',
+            'publishedAt', 'storageKey', 'fileName', 'fileSize', 'fileVersion', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'assignedEmails', 'clientViewerEmails', 'updatedAt'
+          ])
+        );
+      allow delete: if isManager() && isValidId(docId) && existing().ownerUid == request.auth.uid;
+    }
+
+    // Client Invoices (Shared when visibleToClient == true on Billing-enabled workspace)
+    match /clientInvoices/{invoiceId} {
+      allow get: if hasVerifiedEmail() && isValidId(invoiceId) && (
+        (isManager() && existing().ownerUid == request.auth.uid)
+        || (
+          existing().visibleToClient == true
+          && authEmailLower() in existing().clientViewerEmails
+          && isWorkspaceClientMember(existing().clientId)
+        )
+      );
+      allow list: if hasVerifiedEmail() && (
+        (isManager() && resource.data.ownerUid == request.auth.uid)
+        || authEmailLower() in resource.data.clientViewerEmails
+      );
+      allow create: if isManager() && isValidId(invoiceId)
+        && isValidClientInvoice(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOwnedClientWorkspace(incoming().clientId)
+        && workspaceAssignedMatches(incoming());
+      allow update: if isManager() && isValidId(invoiceId)
+        && isValidClientInvoice(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().clientId == existing().clientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isOwnedClientWorkspace(incoming().clientId)
+        && workspaceAssignedMatches(incoming())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'invoiceNumber', 'title', 'amount', 'currency', 'dueDate', 'status',
+            'paymentLink', 'storageKey', 'fileName', 'paidAt',
+            'visibleToClient', 'clientViewerEmails', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'clientName', 'assignedEmails', 'clientViewerEmails', 'updatedAt'
+          ])
+        );
+      allow delete: if isManager() && isValidId(invoiceId) && existing().ownerUid == request.auth.uid;
+    }
+
+    // Shared Client Projects
+    match /projects/{projectId} {
+      allow get: if hasVerifiedEmail() && isValidId(projectId) && (
+        (isManager() && existing().ownerUid == request.auth.uid)
+        || authEmailLower() in existing().assignedEmails
+      );
+      allow list: if hasVerifiedEmail() && (
+        (isManager() && resource.data.ownerUid == request.auth.uid)
+        || authEmailLower() in resource.data.assignedEmails
+      );
+      allow create: if isManager() && isValidId(projectId)
+        && isValidClientProject(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isManager() && isValidId(projectId)
+        && isValidClientProject(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'clientId', 'clientName', 'assignedEmails', 'name', 'description', 'status', 'deadline', 'updatedAt'
+        ]);
+      allow delete: if isManager() && isValidId(projectId) && existing().ownerUid == request.auth.uid;
+    }
+
+    // Shared Project Tasks
+    match /projectTasks/{taskId} {
+      allow get: if hasVerifiedEmail() && isValidId(taskId) && (
+        (isManager() && existing().ownerUid == request.auth.uid)
+        || (
+          existing().visibleToClient == true
+          && authEmailLower() in existing().clientViewerEmails
+          && isProjectClientMember(existing().projectId)
+        )
+      );
+      allow list: if hasVerifiedEmail() && (
+        (isManager() && resource.data.ownerUid == request.auth.uid)
+        || authEmailLower() in resource.data.clientViewerEmails
+      );
+      allow create: if isManager() && isValidId(taskId)
+        && isValidProjectTask(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOwnedProject(incoming().projectId)
+        && projectAssignedMatches(incoming());
+      allow update: if isManager() && isValidId(taskId)
+        && isValidProjectTask(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isOwnedProject(incoming().projectId)
+        && projectAssignedMatches(incoming())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'completed', 'completedDate', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'showInPlanner', 'isTop3', 'top3Order', 'top3Date', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'status', 'priority', 'assignee', 'dueDate', 'estimatedMinutes',
+            'assignedToClient', 'visibleToClient', 'clientViewerEmails', 'completed', 'completedDate',
+            'showInPlanner', 'isTop3', 'top3Order', 'top3Date', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectName', 'clientId', 'assignedEmails', 'clientViewerEmails', 'updatedAt'
+          ])
+        );
+      allow delete: if isManager() && isValidId(taskId) && existing().ownerUid == request.auth.uid;
+    }
+
+    // Shared Project Deliverables & Approval Workflow
+    match /projectDeliverables/{deliverableId} {
+      allow get: if hasVerifiedEmail() && isValidId(deliverableId) && (
+        (isManager() && existing().ownerUid == request.auth.uid)
+        || (
+          existing().status != 'draft'
+          && existing().visibleToClient == true
+          && authEmailLower() in existing().clientViewerEmails
+          && isProjectClientMember(existing().projectId)
+        )
+      );
+      allow list: if hasVerifiedEmail() && (
+        (isManager() && resource.data.ownerUid == request.auth.uid)
+        || authEmailLower() in resource.data.clientViewerEmails
+      );
+      allow create: if isManager() && isValidId(deliverableId)
+        && isValidProjectDeliverable(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOwnedProject(incoming().projectId)
+        && projectAssignedMatches(incoming());
+      allow update: if hasVerifiedEmail() && isValidId(deliverableId)
+        && isValidProjectDeliverable(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isManager()
+            && existing().ownerUid == request.auth.uid
+            && isOwnedProject(incoming().projectId)
+            && projectAssignedMatches(incoming())
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'description', 'url', 'fileLabel', 'currentVersion',
+                'status', 'versions', 'approvals', 'visibleToClient', 'clientViewerEmails', 'updatedAt'
+              ])
+              || incoming().diff(existing()).affectedKeys().hasOnly([
+                'projectName', 'clientId', 'assignedEmails', 'clientViewerEmails', 'updatedAt'
+              ])
+            )
+          )
+          || (
+            existing().status != 'draft'
+            && existing().visibleToClient == true
+            && authEmailLower() in existing().clientViewerEmails
+            && isProjectClientMember(existing().projectId)
+            && incoming().projectName == existing().projectName
+            && incoming().clientId == existing().clientId
+            && incoming().assignedEmails == existing().assignedEmails
+            && incoming().clientViewerEmails == existing().clientViewerEmails
+            && incoming().visibleToClient == existing().visibleToClient
+            && incoming().title == existing().title
+            && incoming().description == existing().description
+            && incoming().url == existing().url
+            && incoming().fileLabel == existing().fileLabel
+            && incoming().currentVersion == existing().currentVersion
+            && incoming().versions == existing().versions
+            && incoming().status in ['ready_for_review', 'changes_requested', 'approved']
+            && incoming().approvals.size() >= existing().approvals.size()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'approvals', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isManager() && isValidId(deliverableId) && existing().ownerUid == request.auth.uid;
+    }
+
+    // Shared Project Updates, Milestones & Internal Notes
+    match /projectUpdates/{updateId} {
+      allow get: if hasVerifiedEmail() && isValidId(updateId) && (
+        (isManager() && existing().ownerUid == request.auth.uid)
+        || (
+          existing().visibleToClient == true
+          && existing().kind != 'internal_note'
+          && authEmailLower() in existing().clientViewerEmails
+          && isProjectClientMember(existing().projectId)
+        )
+      );
+      allow list: if hasVerifiedEmail() && (
+        (isManager() && resource.data.ownerUid == request.auth.uid)
+        || authEmailLower() in resource.data.clientViewerEmails
+      );
+      allow create: if isManager() && isValidId(updateId)
+        && isValidProjectUpdate(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOwnedProject(incoming().projectId)
+        && projectAssignedMatches(incoming());
+      allow update: if isManager() && isValidId(updateId)
+        && isValidProjectUpdate(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isOwnedProject(incoming().projectId)
+        && projectAssignedMatches(incoming())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'kind', 'title', 'body', 'dueDate', 'completed', 'visibleToClient', 'clientViewerEmails', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectName', 'clientId', 'assignedEmails', 'clientViewerEmails', 'updatedAt'
+          ])
+        );
+      allow delete: if isManager() && isValidId(updateId) && existing().ownerUid == request.auth.uid;
+    }
+
+    // Project Meetings (Internal by default)
+    match /projectMeetings/{meetingId} {
+      allow get: if hasVerifiedEmail() && isValidId(meetingId) && (
+        (isManager() && existing().ownerUid == request.auth.uid)
+        || (
+          existing().visibleToClient == true
+          && authEmailLower() in existing().clientViewerEmails
+          && isProjectClientMember(existing().projectId)
+        )
+      );
+      allow list: if hasVerifiedEmail() && (
+        (isManager() && resource.data.ownerUid == request.auth.uid)
+        || authEmailLower() in resource.data.clientViewerEmails
+      );
+      allow create: if isManager() && isValidId(meetingId)
+        && isValidProjectMeeting(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOwnedProject(incoming().projectId)
+        && projectAssignedMatches(incoming());
+      allow update: if isManager() && isValidId(meetingId)
+        && isValidProjectMeeting(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isOwnedProject(incoming().projectId)
+        && projectAssignedMatches(incoming())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'dateKey', 'timeLabel', 'meetingLink', 'summaryNotes',
+            'agenda', 'recap', 'decisions', 'actionItems',
+            'externalEventId', 'visibleToClient', 'clientViewerEmails', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectName', 'clientId', 'assignedEmails', 'clientViewerEmails', 'updatedAt'
+          ])
+        );
+      allow delete: if isManager() && isValidId(meetingId) && existing().ownerUid == request.auth.uid;
+    }
+
+    // Project Reports (Draft/internal until explicitly published)
+    match /projectReports/{reportId} {
+      allow get: if hasVerifiedEmail() && isValidId(reportId) && (
+        (isManager() && existing().ownerUid == request.auth.uid)
+        || (
+          existing().status == 'published'
+          && existing().visibleToClient == true
+          && authEmailLower() in existing().clientViewerEmails
+          && isProjectClientMember(existing().projectId)
+        )
+      );
+      allow list: if hasVerifiedEmail() && (
+        (isManager() && resource.data.ownerUid == request.auth.uid)
+        || authEmailLower() in resource.data.clientViewerEmails
+      );
+      allow create: if isManager() && isValidId(reportId)
+        && isValidProjectReport(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOwnedProject(incoming().projectId)
+        && projectAssignedMatches(incoming());
+      allow update: if isManager() && isValidId(reportId)
+        && isValidProjectReport(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isOwnedProject(incoming().projectId)
+        && projectAssignedMatches(incoming())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'dateFrom', 'dateTo', 'status', 'visibleToClient', 'clientViewerEmails',
+            'completedWork', 'currentTasksAndBlockers', 'deliverableSummary',
+            'upcomingMilestones', 'nextSteps', 'aiSummary', 'publishedAt', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectName', 'clientId', 'assignedEmails', 'clientViewerEmails', 'updatedAt'
+          ])
+        );
+      allow delete: if isManager() && isValidId(reportId) && existing().ownerUid == request.auth.uid;
+    }
+  }
+}

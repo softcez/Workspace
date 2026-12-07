@@ -1,0 +1,542 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User settings, preferences, and external source configuration.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 100 },
+        "country": { "type": "string", "maxLength": 100 },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "wakeTime": { "type": "string", "maxLength": 10 },
+        "bedTime": { "type": "string", "maxLength": 10 },
+        "preferredRefreshTime": { "type": "string", "maxLength": 10 },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+        "tasksSource": { "type": "string", "enum": ["planner", "google_tasks"] },
+        "googleTasksListId": { "type": "string", "maxLength": 160 },
+        "contentCalendarSheetUrl": { "type": "string", "maxLength": 400 },
+        "contentCalendarRange": { "type": "string", "maxLength": 60 },
+        "monthlyGoalsSourceType": { "type": "string", "enum": ["none", "google_doc", "google_sheet"] },
+        "monthlyGoalsSourceUrl": { "type": "string", "maxLength": 400 },
+        "monthlyGoalsSheetRange": { "type": "string", "maxLength": 60 },
+        "hiddenSections": { "type": "array" },
+        "xpPerTask": { "type": "number" },
+        "blossomsPerTask": { "type": "number" },
+        "xpPerRoutine": { "type": "number" },
+        "blossomsPerRoutine": { "type": "number" },
+        "showGardenBackdrop": { "type": "boolean" },
+        "focusMinutes": { "type": "number" },
+        "breakMinutes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "timezone", "wakeTime", "bedTime", "theme", "tasksSource", "createdAt", "updatedAt"]
+    },
+    "PlannerTask": {
+      "title": "PlannerTask",
+      "description": "Owner-private task record used across Top 3 and To-do list.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "priority": { "type": "string", "enum": ["high", "medium", "low", "none"] },
+        "estimatedMinutes": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 16 },
+        "isTop3": { "type": "boolean" },
+        "top3Order": { "type": "number" },
+        "top3Date": { "type": "string", "maxLength": 16 },
+        "recurrence": { "type": "string", "enum": ["once", "daily", "weekdays", "custom"] },
+        "customDays": { "type": "array" },
+        "completed": { "type": "boolean" },
+        "completedDate": { "type": "string", "maxLength": 16 },
+        "externalSource": { "type": "string", "enum": ["planner", "google_tasks"] },
+        "externalTaskId": { "type": "string", "maxLength": 160 },
+        "externalListId": { "type": "string", "maxLength": 160 },
+        "externalSynced": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "title", "priority", "dueDate", "isTop3", "top3Order", "recurrence", "completed", "externalSource", "externalSynced", "createdAt", "updatedAt"]
+    },
+    "RoutineItem": {
+      "title": "RoutineItem",
+      "description": "Template item for Morning, Workday, or Evening daily routine.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "period": { "type": "string", "enum": ["morning", "workday", "evening"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "time": { "type": "string", "maxLength": 16 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "period", "title", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "DailyLog": {
+      "title": "DailyLog",
+      "description": "Date-scoped check-in, routine completions, recurring task completions, and reward dedupe keys.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "sleepHours": { "type": "number" },
+        "mood": { "type": "string", "enum": ["", "rough", "low", "okay", "good", "great"] },
+        "energy": { "type": "number" },
+        "lowEnergyMode": { "type": "boolean" },
+        "medsStatus": { "type": "string", "enum": ["", "taken", "not_yet", "none_today"] },
+        "completedRoutineIds": { "type": "array" },
+        "completedRecurringTaskIds": { "type": "array" },
+        "rewardedKeys": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "dateKey", "mood", "energy", "lowEnergyMode", "completedRoutineIds", "completedRecurringTaskIds", "rewardedKeys", "createdAt", "updatedAt"]
+    },
+    "MorningBrief": {
+      "title": "MorningBrief",
+      "description": "Date-scoped morning brief generated from live weather, Workspace sources, and tasks.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "weather": { "type": "object" },
+        "contentItems": { "type": "array" },
+        "contentStatus": { "type": "string", "enum": ["connected", "not_connected", "error"] },
+        "contentSummary": { "type": "string", "maxLength": 500 },
+        "emails": { "type": "array" },
+        "coldOutreachSummary": { "type": "string", "maxLength": 600 },
+        "emailStatus": { "type": "string", "enum": ["connected", "not_connected", "error"] },
+        "events": { "type": "array" },
+        "calendarStatus": { "type": "string", "enum": ["connected", "not_connected", "error"] },
+        "suggestedPriorities": { "type": "array" },
+        "dailyNote": { "type": "string", "maxLength": 500 },
+        "monthlyGoals": { "type": "array" },
+        "monthlyGoalsTitle": { "type": "string", "maxLength": 120 },
+        "monthlyGoalsStatus": { "type": "string", "enum": ["connected", "not_connected", "error"] },
+        "lastRefreshed": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "dateKey", "weather", "contentItems", "contentStatus", "emails", "emailStatus", "events", "calendarStatus", "suggestedPriorities", "dailyNote", "monthlyGoals", "monthlyGoalsStatus", "lastRefreshed", "createdAt", "updatedAt"]
+    },
+    "ReminderItem": {
+      "title": "ReminderItem",
+      "description": "Dated or recurring reminder.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "dateKey": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "recurrence": { "type": "string", "enum": ["once", "daily", "weekly", "monthly"] },
+        "completed": { "type": "boolean" },
+        "completedDates": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "title", "dateKey", "recurrence", "completed", "completedDates", "createdAt", "updatedAt"]
+    },
+    "BrainDumpNote": {
+      "title": "BrainDumpNote",
+      "description": "Quick brain dump note with optional converted task reference.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "convertedTaskId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "content", "createdAt", "updatedAt"]
+    },
+    "FocusTimerState": {
+      "title": "FocusTimerState",
+      "description": "Cross-device timestamp-based focus timer state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "taskTitle": { "type": "string", "maxLength": 240 },
+        "mode": { "type": "string", "enum": ["focus", "break"] },
+        "status": { "type": "string", "enum": ["idle", "running", "paused", "completed"] },
+        "durationSeconds": { "type": "number" },
+        "targetEndAtMs": { "type": "number" },
+        "pausedRemainingSeconds": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "mode", "status", "durationSeconds", "targetEndAtMs", "pausedRemainingSeconds", "updatedAt"]
+    },
+    "GardenState": {
+      "title": "GardenState",
+      "description": "Optional garden XP, blossoms, unlocked decorations, and once-task reward ledger.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "xp": { "type": "number" },
+        "blossoms": { "type": "number" },
+        "unlockedDecorations": { "type": "array" },
+        "activeDecorations": { "type": "array" },
+        "rewardedOnceTaskIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "xp", "blossoms", "unlockedDecorations", "activeDecorations", "rewardedOnceTaskIds", "updatedAt"]
+    },
+    "RewardHistoryEntry": {
+      "title": "RewardHistoryEntry",
+      "description": "Log entry for earned XP/blossoms or unlocked garden decorations.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["earn", "unlock"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "xpDelta": { "type": "number" },
+        "blossomsDelta": { "type": "number" },
+        "dateKey": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "type", "label", "xpDelta", "blossomsDelta", "dateKey", "createdAt"]
+    },
+    "ClientRecord": {
+      "title": "ClientRecord",
+      "description": "Owner-private client directory record with assigned portal email and internal notes.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "company": { "type": "string", "maxLength": 120 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "contactEmail": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "assignedEmails": { "type": "array" },
+        "onboardingIntro": { "type": "string", "maxLength": 600 },
+        "onboardingActive": { "type": "boolean" },
+        "contentHubUrl": { "type": "string", "maxLength": 500 },
+        "billingEnabled": { "type": "boolean" },
+        "paymentLink": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "name", "contactEmail", "status", "createdAt", "updatedAt"]
+    },
+    "ClientProject": {
+      "title": "ClientProject",
+      "description": "Shared project metadata readable by owner and assigned client emails.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "assignedEmails": { "type": "array" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["planning", "active", "on_hold", "completed", "archived"] },
+        "deadline": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "clientId", "clientName", "assignedEmails", "name", "status", "createdAt", "updatedAt"]
+    },
+    "ProjectTask": {
+      "title": "ProjectTask",
+      "description": "Single shared task record across Projects, Owner Planner/Top 3, Morning Brief, and Client Portal (when visibleToClient).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedEmails": { "type": "array" },
+        "clientViewerEmails": { "type": "array" },
+        "visibleToClient": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "blocked", "done"] },
+        "priority": { "type": "string", "enum": ["high", "medium", "low", "none"] },
+        "assignee": { "type": "string", "maxLength": 120 },
+        "dueDate": { "type": "string", "maxLength": 16 },
+        "estimatedMinutes": { "type": "number" },
+        "assignedToClient": { "type": "boolean" },
+        "showInPlanner": { "type": "boolean" },
+        "isTop3": { "type": "boolean" },
+        "top3Order": { "type": "number" },
+        "top3Date": { "type": "string", "maxLength": 16 },
+        "completed": { "type": "boolean" },
+        "completedDate": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "projectId", "projectName", "clientId", "assignedEmails", "clientViewerEmails", "visibleToClient", "title", "status", "priority", "completed", "showInPlanner", "isTop3", "createdAt", "updatedAt"]
+    },
+    "ProjectDeliverable": {
+      "title": "ProjectDeliverable",
+      "description": "Shared deliverable with version history, status, and client/owner approval trail.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedEmails": { "type": "array" },
+        "clientViewerEmails": { "type": "array" },
+        "visibleToClient": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "url": { "type": "string", "maxLength": 600 },
+        "fileLabel": { "type": "string", "maxLength": 120 },
+        "currentVersion": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "ready_for_review", "changes_requested", "approved"] },
+        "versions": { "type": "array" },
+        "approvals": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "projectId", "projectName", "clientId", "assignedEmails", "clientViewerEmails", "visibleToClient", "title", "currentVersion", "status", "versions", "approvals", "createdAt", "updatedAt"]
+    },
+    "ProjectUpdate": {
+      "title": "ProjectUpdate",
+      "description": "Project update or milestone (internal by default until explicitly marked visibleToClient).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedEmails": { "type": "array" },
+        "clientViewerEmails": { "type": "array" },
+        "visibleToClient": { "type": "boolean" },
+        "kind": { "type": "string", "enum": ["update", "milestone", "internal_note"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "body": { "type": "string", "maxLength": 3000 },
+        "dueDate": { "type": "string", "maxLength": 16 },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "projectId", "projectName", "clientId", "assignedEmails", "clientViewerEmails", "visibleToClient", "kind", "title", "completed", "createdAt", "updatedAt"]
+    },
+    "ProjectMeeting": {
+      "title": "ProjectMeeting",
+      "description": "Project-linked meeting record (internal by default until marked visibleToClient).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedEmails": { "type": "array" },
+        "clientViewerEmails": { "type": "array" },
+        "visibleToClient": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "dateKey": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "timeLabel": { "type": "string", "maxLength": 40 },
+        "meetingLink": { "type": "string", "maxLength": 500 },
+        "summaryNotes": { "type": "string", "maxLength": 2000 },
+        "agenda": { "type": "string", "maxLength": 2000 },
+        "recap": { "type": "string", "maxLength": 3000 },
+        "decisions": { "type": "array" },
+        "actionItems": { "type": "array" },
+        "externalEventId": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "projectId", "projectName", "clientId", "assignedEmails", "clientViewerEmails", "visibleToClient", "title", "dateKey", "createdAt", "updatedAt"]
+    },
+    "ProjectReport": {
+      "title": "ProjectReport",
+      "description": "Project & date-range report kept draft/internal until explicitly published by owner.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedEmails": { "type": "array" },
+        "clientViewerEmails": { "type": "array" },
+        "visibleToClient": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "dateFrom": { "type": "string", "maxLength": 16 },
+        "dateTo": { "type": "string", "maxLength": 16 },
+        "completedWork": { "type": "array" },
+        "currentTasksAndBlockers": { "type": "array" },
+        "deliverableSummary": { "type": "array" },
+        "upcomingMilestones": { "type": "array" },
+        "nextSteps": { "type": "string", "maxLength": 3000 },
+        "aiSummary": { "type": "string", "maxLength": 3000 },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "projectId", "projectName", "clientId", "assignedEmails", "clientViewerEmails", "visibleToClient", "status", "title", "dateFrom", "dateTo", "completedWork", "currentTasksAndBlockers", "deliverableSummary", "upcomingMilestones", "createdAt", "updatedAt"]
+    },
+    "ManagerMember": {
+      "title": "ManagerMember",
+      "description": "Authorized workspace manager registry managed by primary admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "addedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "addedByUid", "createdAt"]
+    },
+    "ClientWorkspace": {
+      "title": "ClientWorkspace",
+      "description": "Non-PII shared workspace settings readable by assigned client emails.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "assignedEmails": { "type": "array" },
+        "onboardingIntro": { "type": "string", "maxLength": 600 },
+        "onboardingActive": { "type": "boolean" },
+        "contentHubUrl": { "type": "string", "maxLength": 500 },
+        "billingEnabled": { "type": "boolean" },
+        "paymentLink": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "clientId", "name", "assignedEmails", "onboardingActive", "billingEnabled", "createdAt", "updatedAt"]
+    },
+    "OnboardingDocument": {
+      "title": "OnboardingDocument",
+      "description": "Private-until-published onboarding PDF document metadata per client workspace.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedEmails": { "type": "array" },
+        "clientViewerEmails": { "type": "array" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "docType": { "type": "string", "enum": ["Welcome Packet", "Service Agreement", "Project Scope", "Other"] },
+        "sortOrder": { "type": "number" },
+        "published": { "type": "boolean" },
+        "storageKey": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[a-zA-Z0-9_.\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "fileSize": { "type": "number" },
+        "fileVersion": { "type": "number" },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "clientId", "assignedEmails", "clientViewerEmails", "title", "docType", "sortOrder", "published", "storageKey", "fileName", "fileSize", "fileVersion", "createdAt", "updatedAt"]
+    },
+    "ClientInvoice": {
+      "title": "ClientInvoice",
+      "description": "Shared client invoice with payment status, payment link, and private PDF attachment.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "assignedEmails": { "type": "array" },
+        "clientViewerEmails": { "type": "array" },
+        "visibleToClient": { "type": "boolean" },
+        "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "minLength": 1, "maxLength": 12 },
+        "dueDate": { "type": "string", "maxLength": 16 },
+        "status": { "type": "string", "enum": ["due", "paid", "overdue"] },
+        "paymentLink": { "type": "string", "maxLength": 500 },
+        "storageKey": { "type": "string", "maxLength": 200 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "paidAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "clientId", "clientName", "assignedEmails", "clientViewerEmails", "visibleToClient", "invoiceNumber", "amount", "currency", "dueDate", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-private user settings and configuration."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/PlannerTask" },
+      "description": "Owner-private personal tasks shared between Top 3 and To-do list."
+    },
+    "/users/{userId}/routines/{routineId}": {
+      "schema": { "$ref": "#/entities/RoutineItem" },
+      "description": "Owner-private Morning, Workday, and Evening routine items."
+    },
+    "/users/{userId}/dailyLogs/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyLog" },
+      "description": "Owner-private daily check-in, completions, and anti-duplicate reward keys per date."
+    },
+    "/users/{userId}/briefs/{dateKey}": {
+      "schema": { "$ref": "#/entities/MorningBrief" },
+      "description": "Owner-private morning brief snapshot stored per date."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ReminderItem" },
+      "description": "Owner-private dated and recurring reminders."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/BrainDumpNote" },
+      "description": "Owner-private brain dump notes."
+    },
+    "/users/{userId}/focus/timer": {
+      "schema": { "$ref": "#/entities/FocusTimerState" },
+      "description": "Owner-private cross-device focus timer state."
+    },
+    "/users/{userId}/garden/state": {
+      "schema": { "$ref": "#/entities/GardenState" },
+      "description": "Owner-private garden XP, blossoms, and unlocked decorations."
+    },
+    "/users/{userId}/rewardHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/RewardHistoryEntry" },
+      "description": "Owner-private reward history entries."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientRecord" },
+      "description": "Owner-private client directory records."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ClientProject" },
+      "description": "Shared project records readable by owner and assigned authenticated clients."
+    },
+    "/projectTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/ProjectTask" },
+      "description": "Single shared project task record for Projects, Planner/Top 3, Morning Brief, and Client Portal (when visibleToClient)."
+    },
+    "/projectDeliverables/{deliverableId}": {
+      "schema": { "$ref": "#/entities/ProjectDeliverable" },
+      "description": "Shared deliverables with version history and client approval records."
+    },
+    "/projectUpdates/{updateId}": {
+      "schema": { "$ref": "#/entities/ProjectUpdate" },
+      "description": "Project updates, milestones, and internal notes (internal by default until marked visibleToClient)."
+    },
+    "/projectMeetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/ProjectMeeting" },
+      "description": "Project-linked meetings (internal by default until marked visibleToClient)."
+    },
+    "/projectReports/{reportId}": {
+      "schema": { "$ref": "#/entities/ProjectReport" },
+      "description": "Project reports kept draft/internal until explicitly published."
+    },
+    "/managers/{managerId}": {
+      "schema": { "$ref": "#/entities/ManagerMember" },
+      "description": "Authorized workspace managers registry."
+    },
+    "/clientWorkspaces/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientWorkspace" },
+      "description": "Non-PII client workspace settings (onboarding toggle, content hub link, billing flag)."
+    },
+    "/onboardingDocs/{docId}": {
+      "schema": { "$ref": "#/entities/OnboardingDocument" },
+      "description": "Onboarding PDF metadata; uploads stay private until published."
+    },
+    "/clientInvoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/ClientInvoice" },
+      "description": "Shared invoices for client workspaces with Billing enabled."
+    }
+  }
+}
