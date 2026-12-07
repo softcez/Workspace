@@ -617,54 +617,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </label>
             </div>
 
-            <div className="pt-2 border-t border-[#E1E4E7] dark:border-[#2D333C] grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <label className="block space-y-1">
-                <span className="text-xs font-medium text-[#5A626D] dark:text-[#A3ACB8]">
-                  Optional monthly goals source
-                </span>
-                <select
-                  value={form.monthlyGoalsSourceType}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      monthlyGoalsSourceType: e.target.value as 'none' | 'google_doc' | 'google_sheet',
-                    })
-                  }
-                  className={INPUT_CLASS}
-                >
-                  <option value="none">None</option>
-                  <option value="google_doc">Google Doc</option>
-                  <option value="google_sheet">Google Sheet</option>
-                </select>
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-medium text-[#5A626D] dark:text-[#A3ACB8]">
-                  Doc / Sheet URL or ID
-                </span>
-                <input
-                  type="text"
-                  maxLength={400}
-                  value={form.monthlyGoalsSourceUrl}
-                  onChange={(e) => setForm({ ...form, monthlyGoalsSourceUrl: e.target.value })}
-                  placeholder="Paste URL or ID"
-                  disabled={form.monthlyGoalsSourceType === 'none'}
-                  className={`${INPUT_CLASS} disabled:opacity-50 disabled:cursor-not-allowed`}
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-medium text-[#5A626D] dark:text-[#A3ACB8]">
-                  Sheet range (if Sheet)
-                </span>
-                <input
-                  type="text"
-                  maxLength={60}
-                  value={form.monthlyGoalsSheetRange}
-                  onChange={(e) => setForm({ ...form, monthlyGoalsSheetRange: e.target.value })}
-                  placeholder="e.g. Goals!A1:B20"
-                  disabled={form.monthlyGoalsSourceType !== 'google_sheet'}
-                  className={`${INPUT_CLASS} disabled:opacity-50 disabled:cursor-not-allowed`}
-                />
-              </label>
+            <div className="pt-2 border-t border-[#E1E4E7] dark:border-[#2D333C] text-xs text-[#5A626D] dark:text-[#A3ACB8]">
+              Monthly goals are now edited directly in the Morning Brief card on your Dashboard (no Google connection required).
             </div>
           </div>
         </div>

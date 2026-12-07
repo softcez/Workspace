@@ -102,6 +102,8 @@ function buildDefaultProfile(uid: string, name: string) {
     monthlyGoalsSourceType: 'none',
     monthlyGoalsSourceUrl: '',
     monthlyGoalsSheetRange: '',
+    monthlyGoals: [],
+    monthlyGoalsTitle: '',
     hiddenSections: [],
     xpPerTask: 20,
     blossomsPerTask: 5,
@@ -2056,6 +2058,21 @@ async function startServer() {
       updates.breakMinutes = Math.max(1, Math.min(60, Math.round(updates.breakMinutes)));
     if (updates.theme !== undefined && !['light', 'dark', 'system'].includes(String(updates.theme))) {
       updates.theme = 'light';
+    }
+    if (updates.monthlyGoals !== undefined) {
+      updates.monthlyGoals = Array.isArray(updates.monthlyGoals)
+        ? updates.monthlyGoals
+            .filter((g): g is string => typeof g === 'string')
+            .map((g) => g.trim().slice(0, 240))
+            .filter(Boolean)
+            .slice(0, 20)
+        : [];
+    }
+    if (updates.monthlyGoalsTitle !== undefined) {
+      updates.monthlyGoalsTitle =
+        typeof updates.monthlyGoalsTitle === 'string'
+          ? updates.monthlyGoalsTitle.trim().slice(0, 80)
+          : '';
     }
     const next = { ...current, ...updates, uid: userId };
     petalDb.db

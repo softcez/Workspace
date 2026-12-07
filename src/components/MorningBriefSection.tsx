@@ -12,6 +12,9 @@ import {
   FileSpreadsheet,
   ArrowUpRight,
   Unplug,
+  Pencil,
+  Trash2,
+  X,
 } from 'lucide-react';
 import {
   ClientProject,
@@ -62,6 +65,7 @@ interface MorningBriefSectionProps {
   onOpenDeliverable?: (deliverable: ProjectDeliverable) => void;
   onOpenMeetings?: () => void;
   onOpenWorkspaceItems?: (clientId?: string) => void;
+  onSaveMonthlyGoals: (goals: string[], title?: string) => void | Promise<void>;
 }
 
 const CARD_CLASS =
@@ -99,9 +103,71 @@ export const MorningBriefSection: React.FC<MorningBriefSectionProps> = ({
   onOpenDeliverable,
   onOpenMeetings,
   onOpenWorkspaceItems,
+  onSaveMonthlyGoals,
 }) => {
   const hideContent = profile.hiddenSections?.includes('contentCalendar');
   const hideGoals = profile.hiddenSections?.includes('monthlyGoals');
+
+  const goalsList =
+    profile.monthlyGoals !== undefined ? profile.monthlyGoals : (brief?.monthlyGoals ?? []);
+  const goalsHeading =
+    (profile.monthlyGoalsTitle || '').trim() || brief?.monthlyGoalsTitle || 'Monthly goals';
+
+  const [newGoalText, setNewGoalText] = React.useState('');
+  const [editingGoalIdx, setEditingGoalIdx] = React.useState<number | null>(null);
+  const [editingGoalText, setEditingGoalText] = React.useState('');
+  const [isEditingGoalsTitle, setIsEditingGoalsTitle] = React.useState(false);
+  const [goalsTitleDraft, setGoalsTitleDraft] = React.useState('');
+
+  const handleAddGoal = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newGoalText.trim().slice(0, 240);
+    if (!trimmed) return;
+    const next = [...goalsList, trimmed].slice(0, 20);
+    setNewGoalText('');
+    void onSaveMonthlyGoals(next);
+  };
+
+  const handleStartEditGoal = (idx: number, current: string) => {
+    setEditingGoalIdx(idx);
+    setEditingGoalText(current);
+  };
+
+  const handleSaveEditGoal = (idx: number) => {
+    const trimmed = editingGoalText.trim().slice(0, 240);
+    if (!trimmed) {
+      const next = goalsList.filter((_, i) => i !== idx);
+      setEditingGoalIdx(null);
+      setEditingGoalText('');
+      void onSaveMonthlyGoals(next);
+      return;
+    }
+    const next = goalsList.map((g, i) => (i === idx ? trimmed : g));
+    setEditingGoalIdx(null);
+    setEditingGoalText('');
+    void onSaveMonthlyGoals(next);
+  };
+
+  const handleDeleteGoal = (idx: number) => {
+    const next = goalsList.filter((_, i) => i !== idx);
+    if (editingGoalIdx === idx) {
+      setEditingGoalIdx(null);
+      setEditingGoalText('');
+    }
+    void onSaveMonthlyGoals(next);
+  };
+
+  const handleStartEditTitle = () => {
+    setGoalsTitleDraft(goalsHeading);
+    setIsEditingGoalsTitle(true);
+  };
+
+  const handleSaveGoalsTitle = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = goalsTitleDraft.trim().slice(0, 80);
+    setIsEditingGoalsTitle(false);
+    void onSaveMonthlyGoals(goalsList, trimmed || 'Monthly goals');
+  };
 
   const top3Personal = tasks.filter(
     (t) => t.isTop3 && (!t.top3Date || t.top3Date === viewDateKey)
@@ -880,61 +946,171 @@ export const MorningBriefSection: React.FC<MorningBriefSectionProps> = ({
             )}
           </div>
 
-          {/* 7. Monthly Goals (Optional) */}
+          {/* 7. Monthly Goals (Directly Editable) */}
           {!hideGoals && (
             <div className={CARD_CLASS}>
               <div className="flex items-center justify-between gap-3 mb-3">
-                <div className="flex items-center gap-2">
-                  <Target className="w-4 h-4 text-[#30465A] dark:text-[#7DA1C4]" />
-                  <h2 className="text-base font-semibold text-[#23272D] dark:text-[#ECEFF2]">
-                    {brief?.monthlyGoalsTitle || 'Monthly goals'}
-                  </h2>
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <Target className="w-4 h-4 text-[#30465A] dark:text-[#7DA1C4] shrink-0" />
+                  {isEditingGoalsTitle ? (
+                    <form onSubmit={handleSaveGoalsTitle} className="flex items-center gap-1.5 flex-1 min-w-0">
+                      <input
+                        type="text"
+                        maxLength={80}
+                        autoFocus
+                        value={goalsTitleDraft}
+                        onChange={(e) => setGoalsTitleDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setIsEditingGoalsTitle(false);
+                        }}
+                        placeholder="Monthly goals"
+                        aria-label="Monthly goals section title"
+                        className="w-full max-w-[220px] rounded-md border border-[#D4D8DD] dark:border-[#373E49] bg-[#F7F6F2] dark:bg-[#252A32] px-2 py-0.5 text-sm font-semibold text-[#23272D] dark:text-[#ECEFF2] focus:outline-none focus:border-[#30465A] dark:focus:border-[#7DA1C4]"
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Save title"
+                        className="p-1 rounded text-[#30465A] dark:text-[#7DA1C4] hover:bg-[#F7F6F2] dark:hover:bg-[#252A32]"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingGoalsTitle(false)}
+                        aria-label="Cancel editing title"
+                        className="p-1 rounded text-[#5A626D] dark:text-[#A3ACB8] hover:bg-[#F7F6F2] dark:hover:bg-[#252A32]"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <h2 className="text-base font-semibold text-[#23272D] dark:text-[#ECEFF2] truncate">
+                        {goalsHeading}
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={handleStartEditTitle}
+                        title="Rename heading"
+                        aria-label="Rename monthly goals heading"
+                        className="p-1 rounded text-[#5A626D] dark:text-[#A3ACB8] hover:text-[#30465A] dark:hover:text-[#ECEFF2] hover:bg-[#F7F6F2] dark:hover:bg-[#252A32] transition-colors shrink-0"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <span className="text-xs font-medium text-[#5A626D] dark:text-[#A3ACB8]">
-                  {brief?.monthlyGoalsStatus === 'connected' ? 'Verbatim from source' : 'Not connected'}
+                <span className="text-xs font-medium text-[#5A626D] dark:text-[#A3ACB8] shrink-0">
+                  {goalsList.length > 0
+                    ? `${goalsList.length} ${goalsList.length === 1 ? 'goal' : 'goals'}`
+                    : 'Editable'}
                 </span>
               </div>
 
-              {profile.monthlyGoalsSourceType === 'none' || !profile.monthlyGoalsSourceUrl ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 py-1 text-sm text-[#5A626D] dark:text-[#A3ACB8]">
-                  <span>Link a Google Doc or Sheet for monthly goals in Settings.</span>
-                  <button
-                    type="button"
-                    onClick={onOpenSettings}
-                    className="text-xs font-medium text-[#30465A] dark:text-[#7DA1C4] hover:underline whitespace-nowrap shrink-0"
-                  >
-                    Connect goals source
-                  </button>
-                </div>
-              ) : !workspaceExtrasConnected && brief?.monthlyGoalsStatus !== 'connected' ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 py-1 text-sm text-[#5A626D] dark:text-[#A3ACB8]">
-                  <span>Connect Google Docs &amp; Sheets access to load your goals document.</span>
-                  <button
-                    type="button"
-                    onClick={onConnectWorkspaceExtras}
-                    className="text-xs font-medium text-[#30465A] dark:text-[#7DA1C4] hover:underline whitespace-nowrap shrink-0"
-                  >
-                    Connect Docs &amp; Sheets
-                  </button>
-                </div>
-              ) : brief?.monthlyGoals && brief.monthlyGoals.length > 0 ? (
-                <ol className="space-y-2.5">
-                  {brief.monthlyGoals.map((goal, idx) => (
+              {goalsList.length > 0 ? (
+                <ol className="space-y-2">
+                  {goalsList.map((goal, idx) => (
                     <li
                       key={`${idx}-${goal.slice(0, 16)}`}
-                      className="flex items-baseline gap-3 text-sm text-[#23272D] dark:text-[#ECEFF2]"
+                      className="group flex items-start gap-2.5 text-sm text-[#23272D] dark:text-[#ECEFF2]"
                     >
-                      <span className="font-mono-tabular text-xs font-semibold text-[#30465A] dark:text-[#7DA1C4] w-4 shrink-0 tabular-nums">
+                      <span className="font-mono-tabular text-xs font-semibold text-[#30465A] dark:text-[#7DA1C4] w-4 pt-0.5 shrink-0 tabular-nums">
                         {idx + 1}
                       </span>
-                      <span className="leading-relaxed">{goal}</span>
+                      {editingGoalIdx === idx ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            handleSaveEditGoal(idx);
+                          }}
+                          className="flex items-center gap-1.5 flex-1 min-w-0"
+                        >
+                          <input
+                            type="text"
+                            maxLength={240}
+                            autoFocus
+                            value={editingGoalText}
+                            onChange={(e) => setEditingGoalText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                setEditingGoalIdx(null);
+                                setEditingGoalText('');
+                              }
+                            }}
+                            aria-label={`Edit goal ${idx + 1}`}
+                            className="flex-1 min-w-0 rounded-md border border-[#D4D8DD] dark:border-[#373E49] bg-[#F7F6F2] dark:bg-[#252A32] px-2.5 py-1 text-sm text-[#23272D] dark:text-[#ECEFF2] focus:outline-none focus:border-[#30465A] dark:focus:border-[#7DA1C4]"
+                          />
+                          <button
+                            type="submit"
+                            aria-label="Save goal"
+                            className="p-1 rounded text-[#30465A] dark:text-[#7DA1C4] hover:bg-[#F7F6F2] dark:hover:bg-[#252A32]"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingGoalIdx(null);
+                              setEditingGoalText('');
+                            }}
+                            aria-label="Cancel edit"
+                            className="p-1 rounded text-[#5A626D] dark:text-[#A3ACB8] hover:bg-[#F7F6F2] dark:hover:bg-[#252A32]"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </form>
+                      ) : (
+                        <>
+                          <span className="flex-1 leading-relaxed break-words">{goal}</span>
+                          <div className="flex items-center gap-0.5 shrink-0 opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditGoal(idx, goal)}
+                              aria-label={`Edit goal ${idx + 1}`}
+                              className="p-1 rounded text-[#5A626D] dark:text-[#A3ACB8] hover:text-[#30465A] dark:hover:text-[#ECEFF2] hover:bg-[#F7F6F2] dark:hover:bg-[#252A32]"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteGoal(idx)}
+                              aria-label={`Delete goal ${idx + 1}`}
+                              className="p-1 rounded text-[#5A626D] dark:text-[#A3ACB8] hover:text-[#B91C1C] dark:hover:text-[#F87171] hover:bg-[#F7F6F2] dark:hover:bg-[#252A32]"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </li>
                   ))}
                 </ol>
               ) : (
                 <p className="text-sm text-[#5A626D] dark:text-[#A3ACB8]">
-                  No goals found in the connected source.
+                  Add your monthly goals below — no Google connection needed.
                 </p>
+              )}
+
+              {goalsList.length < 20 && (
+                <form onSubmit={handleAddGoal} className="mt-3 flex items-center gap-2">
+                  <input
+                    type="text"
+                    maxLength={240}
+                    value={newGoalText}
+                    onChange={(e) => setNewGoalText(e.target.value)}
+                    placeholder="Add a monthly goal..."
+                    aria-label="Add a monthly goal"
+                    className="flex-1 min-w-0 rounded-lg border border-[#E1E4E7] dark:border-[#2D333C] bg-[#F7F6F2] dark:bg-[#252A32] px-3 py-1.5 text-sm text-[#23272D] dark:text-[#ECEFF2] placeholder:text-[#5A626D]/70 dark:placeholder:text-[#A3ACB8]/60 focus:outline-none focus:border-[#30465A] dark:focus:border-[#7DA1C4]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!newGoalText.trim()}
+                    className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${PRIMARY_BTN_CLASS}`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </button>
+                </form>
               )}
             </div>
           )}

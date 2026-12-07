@@ -54,6 +54,8 @@ export interface UserProfile {
   monthlyGoalsSourceType: 'none' | 'google_doc' | 'google_sheet';
   monthlyGoalsSourceUrl: string;
   monthlyGoalsSheetRange: string;
+  monthlyGoals?: string[];
+  monthlyGoalsTitle?: string;
   hiddenSections: OptionalSectionId[];
   xpPerTask: number;
   blossomsPerTask: number;

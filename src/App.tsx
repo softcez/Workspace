@@ -587,6 +587,12 @@ function DashboardApp() {
               onOpenDeliverable={openDeliverableModal}
               onOpenMeetings={() => setActiveTab('meetings')}
               onOpenWorkspaceItems={(clientId) => openWorkspaceItemsForClient(clientId)}
+              onSaveMonthlyGoals={(goals, title) =>
+                sync.updateSettings({
+                  monthlyGoals: goals,
+                  ...(title !== undefined ? { monthlyGoalsTitle: title } : {}),
+                })
+              }
             />
 
             <ClientOverviewSection
